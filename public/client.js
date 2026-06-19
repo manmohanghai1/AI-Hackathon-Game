@@ -1,0 +1,157 @@
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+const scoreboardEl = document.getElementById("scoreboard");
+const statusEl = document.getElementById("status");
+const nameInput = document.getElementById("nameInput");
+const setNameButton = document.getElementById("setNameButton");
+
+const state = {
+  yourPlayerId: null,
+  world: {
+    width: canvas.width,
+    height: canvas.height,
+    playerRadius: 16,
+    foodRadius: 10
+  },
+  players: [],
+  food: { x: canvas.width / 2, y: canvas.height / 2 },
+  input: {
+    up: false,
+    down: false,
+    left: false,
+    right: false
+  }
+};
+
+const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+const socket = new WebSocket(`${protocol}//${window.location.host}`);
+
+socket.addEventListener("open", () => {
+  statusEl.textContent = "Connected";
+});
+
+socket.addEventListener("close", () => {
+  statusEl.textContent = "Disconnected";
+});
+
+socket.addEventListener("message", (event) => {
+  let message;
+  try {
+    message = JSON.parse(event.data);
+  } catch {
+    return;
+  }
+
+  if (message.type === "init") {
+    state.yourPlayerId = message.yourPlayerId;
+    state.world = message.world;
+    state.players = message.players;
+    state.food = message.food;
+  }
+
+  if (message.type === "state") {
+    state.players = message.players;
+    state.food = message.food;
+  }
+
+  if (message.type === "food-collected") {
+    state.food = message.food;
+  }
+
+  updateScoreboard();
+});
+
+function sendInput() {
+  if (socket.readyState !== WebSocket.OPEN) return;
+  socket.send(
+    JSON.stringify({
+      type: "input",
+      input: state.input
+    })
+  );
+}
+
+function setInputKey(key, isPressed) {
+  const previous = { ...state.input };
+
+  if (key === "ArrowUp" || key === "w" || key === "W") state.input.up = isPressed;
+  if (key === "ArrowDown" || key === "s" || key === "S") state.input.down = isPressed;
+  if (key === "ArrowLeft" || key === "a" || key === "A") state.input.left = isPressed;
+  if (key === "ArrowRight" || key === "d" || key === "D") state.input.right = isPressed;
+
+  if (
+    previous.up !== state.input.up ||
+    previous.down !== state.input.down ||
+    previous.left !== state.input.left ||
+    previous.right !== state.input.right
+  ) {
+    sendInput();
+  }
+}
+
+window.addEventListener("keydown", (event) => {
+  setInputKey(event.key, true);
+});
+
+window.addEventListener("keyup", (event) => {
+  setInputKey(event.key, false);
+});
+
+setNameButton.addEventListener("click", () => {
+  const name = nameInput.value.trim();
+  if (!name || socket.readyState !== WebSocket.OPEN) return;
+
+  socket.send(
+    JSON.stringify({
+      type: "set-name",
+      name
+    })
+  );
+});
+
+function updateScoreboard() {
+  const sorted = [...state.players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+
+  scoreboardEl.innerHTML = "";
+  for (const player of sorted) {
+    const li = document.createElement("li");
+    const isYou = player.id === state.yourPlayerId;
+    li.textContent = `${player.name}: ${player.score}${isYou ? " (you)" : ""}`;
+    li.style.color = player.color;
+    scoreboardEl.appendChild(li);
+  }
+}
+
+function drawArena() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  ctx.fillStyle = "#eef8e8";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = "#2d4f6b";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, canvas.width - 2, canvas.height - 2);
+
+  ctx.fillStyle = "#ffd60a";
+  ctx.beginPath();
+  ctx.arc(state.food.x, state.food.y, state.world.foodRadius, 0, Math.PI * 2);
+  ctx.fill();
+
+  for (const player of state.players) {
+    ctx.fillStyle = player.color;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, state.world.playerRadius, 0, Math.PI * 2);
+    ctx.fill();
+
+    const isYou = player.id === state.yourPlayerId;
+    ctx.fillStyle = "#1b263b";
+    ctx.font = isYou ? "bold 13px Segoe UI" : "12px Segoe UI";
+    ctx.textAlign = "center";
+    ctx.fillText(player.name + (isYou ? " (you)" : ""), player.x, player.y - 22);
+  }
+
+  window.requestAnimationFrame(drawArena);
+}
+
+updateScoreboard();
+drawArena();

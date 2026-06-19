@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mini Arena Multiplayer</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="layout">
+      <section class="panel">
+        <h1>Mini Arena Multiplayer</h1>
+        <p>Move with WASD or Arrow keys. Eat stars before other players do.</p>
+        <label for="nameInput">Display name</label>
+        <div class="nameRow">
+          <input id="nameInput" type="text" maxlength="20" placeholder="Your name" />
+          <button id="setNameButton">Set</button>
+        </div>
+        
+        <label>Pick avatar</label>
+        <div class="avatarRow" id="avatarPicker"></div>
+        
+        <div class="status" id="status">Connecting...</div>
+        <h2>Scoreboard</h2>
+        <ul id="scoreboard"></ul>
+      </section>
+
+      <section class="gameWrap">
+        <canvas id="gameCanvas" width="900" height="600"></canvas>
+      </section>
+    </main>
+
+    <script type="module" src="client.js"></script>
+  </body>
+</html>
