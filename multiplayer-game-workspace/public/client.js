@@ -5,6 +5,8 @@ const statusEl = document.getElementById("status");
 const nameInput = document.getElementById("nameInput");
 const setNameButton = document.getElementById("setNameButton");
 const avatarPickerEl = document.getElementById("avatarPicker");
+const spawnAIButton = document.getElementById("spawnAIButton");
+const aiStatusEl = document.getElementById("aiStatus");
 
 const state = {
   yourPlayerId: null,
@@ -50,7 +52,6 @@ socket.addEventListener("message", (event) => {
     state.players = message.players;
     state.food = message.food;
     
-    // Set your avatar from the init data
     const yourPlayer = message.players.find(p => p.id === message.yourPlayerId);
     if (yourPlayer) {
       state.yourAvatar = yourPlayer.avatar;
@@ -109,7 +110,24 @@ function setInputKey(key, isPressed) {
 }
 
 window.addEventListener("keydown", (event) => {
-  s
+  setInputKey(event.key, true);
+});
+
+window.addEventListener("keyup", (event) => {
+  setInputKey(event.key, false);
+});
+
+setNameButton.addEventListener("click", () => {
+  const name = nameInput.value.trim();
+  if (!name || socket.readyState !== WebSocket.OPEN) return;
+
+  socket.send(
+    JSON.stringify({
+      type: "set-name",
+      name
+    })
+  );
+});
 
 function initAvatarPicker() {
   const avatars = ["🎮", "🐱", "🦁", "🐸", "🦋", "🚀"];
@@ -146,34 +164,39 @@ function updateAvatarButtons() {
       btn.classList.remove("active");
     }
   });
-}etInputKey(event.key, true);
+}
+
+// Spawn AI Player
+spawnAIButton.addEventListener("click", async () => {
+  try {
+    spawnAIButton.disabled = true;
+    aiStatusEl.textContent = "Spawning AI...";
+    
+    const response = await fetch("/api/spawn-ai", { method: "POST" });
+    
+    if (!response.ok) {
+      const error = await response.json();
+      aiStatusEl.textContent = `⚠️ ${error.error}`;
+      return;
+    }
+    
+    const data = await response.json();
+    aiStatusEl.textContent = `✅ ${data.name} joined!`;
+    
+    setTimeout(() => {
+      aiStatusEl.textContent = "";
+    }, 3000);
+  } catch (err) {
+    aiStatusEl.textContent = "❌ Error spawning AI";
+    console.error("Failed to spawn AI:", err);
+  } finally {
+    spawnAIButton.disabled = false;
+  }
 });
 
-window.addEventListener("keyup", (event) => {
-  setInputKey(event.key, false);
-});
+function updateScoreboard() {
+  const sorted = [...state.players].sort((a, b) => b.score - a.score);
 
-setNameButton.addEventListener("click", () => {
-  const name = nameInput.value.trim();
-  if (!name || socket.readyState !== WebSocket.OPEN) return;
-
-  socket.send(
-    JSON.stringify({
-      type: "set-name",
-      name
-    })
-  );// Draw avatar emoji above player
-    ctx.font = "18px Arial";
-    ctx.textAlign = "center";
-    ctx.fillText(player.avatar || "🎮", player.x, player.y - 28);
-
-    const isYou = player.id === state.yourPlayerId;
-    ctx.fillStyle = "#1b263b";
-    ctx.font = isYou ? "bold 13px Segoe UI" : "12px Segoe UI";
-    ctx.textAlign = "center";
-    ctx.fillText(player.name + (isYou ? " (you)" : ""), player.x, player.y - 10localeCompare(b.name));
-
-initAvatarPicker();
   scoreboardEl.innerHTML = "";
   for (const player of sorted) {
     const li = document.createElement("li");
@@ -205,15 +228,21 @@ function drawArena() {
     ctx.arc(player.x, player.y, state.world.playerRadius, 0, Math.PI * 2);
     ctx.fill();
 
+    // Draw avatar emoji above player
+    ctx.font = "18px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText(player.avatar || "🎮", player.x, player.y - 28);
+
     const isYou = player.id === state.yourPlayerId;
     ctx.fillStyle = "#1b263b";
     ctx.font = isYou ? "bold 13px Segoe UI" : "12px Segoe UI";
     ctx.textAlign = "center";
-    ctx.fillText(player.name + (isYou ? " (you)" : ""), player.x, player.y - 22);
+    ctx.fillText(player.name + (isYou ? " (you)" : ""), player.x, player.y - 10);
   }
 
   window.requestAnimationFrame(drawArena);
 }
 
+initAvatarPicker();
 updateScoreboard();
 drawArena();

@@ -4,9 +4,13 @@ const scoreboardEl = document.getElementById("scoreboard");
 const statusEl = document.getElementById("status");
 const nameInput = document.getElementById("nameInput");
 const setNameButton = document.getElementById("setNameButton");
+const avatarPickerEl = document.getElementById("avatarPicker");
+const spawnAIButton = document.getElementById("spawnAIButton");
+const aiStatusEl = document.getElementById("aiStatus");
 
 const state = {
   yourPlayerId: null,
+  yourAvatar: "🎮",
   world: {
     width: canvas.width,
     height: canvas.height,
@@ -47,6 +51,11 @@ socket.addEventListener("message", (event) => {
     state.world = message.world;
     state.players = message.players;
     state.food = message.food;
+    
+    const yourPlayer = message.players.find(p => p.id === message.yourPlayerId);
+    if (yourPlayer) {
+      state.yourAvatar = yourPlayer.avatar;
+    }
   }
 
   if (message.type === "state") {
@@ -56,6 +65,17 @@ socket.addEventListener("message", (event) => {
 
   if (message.type === "food-collected") {
     state.food = message.food;
+  }
+
+  if (message.type === "player-updated" && message.player) {
+    const player = state.players.find(p => p.id === message.player.id);
+    if (player && message.player.avatar) {
+      player.avatar = message.player.avatar;
+      if (player.id === state.yourPlayerId) {
+        state.yourAvatar = message.player.avatar;
+        updateAvatarButtons();
+      }
+    }
   }
 
   updateScoreboard();
@@ -109,8 +129,73 @@ setNameButton.addEventListener("click", () => {
   );
 });
 
+function initAvatarPicker() {
+  const avatars = ["🎮", "🐱", "🦁", "🐸", "🦋", "🚀"];
+  
+  avatars.forEach((avatar) => {
+    const btn = document.createElement("button");
+    btn.className = "avatarBtn";
+    btn.textContent = avatar;
+    btn.addEventListener("click", () => {
+      state.yourAvatar = avatar;
+      updateAvatarButtons();
+      
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(
+          JSON.stringify({
+            type: "set-avatar",
+            avatar
+          })
+        );
+      }
+    });
+    avatarPickerEl.appendChild(btn);
+  });
+  
+  updateAvatarButtons();
+}
+
+function updateAvatarButtons() {
+  const buttons = avatarPickerEl.querySelectorAll(".avatarBtn");
+  buttons.forEach((btn) => {
+    if (btn.textContent === state.yourAvatar) {
+      btn.classList.add("active");
+    } else {
+      btn.classList.remove("active");
+    }
+  });
+}
+
+// Spawn AI Player
+spawnAIButton.addEventListener("click", async () => {
+  try {
+    spawnAIButton.disabled = true;
+    aiStatusEl.textContent = "Spawning AI...";
+    
+    const response = await fetch("/api/spawn-ai", { method: "POST" });
+    
+    if (!response.ok) {
+      const error = await response.json();
+      aiStatusEl.textContent = `⚠️ ${error.error}`;
+      return;
+    }
+    
+    const data = await response.json();
+    aiStatusEl.textContent = `✅ ${data.name} joined!`;
+    
+    setTimeout(() => {
+      aiStatusEl.textContent = "";
+    }, 3000);
+  } catch (err) {
+    aiStatusEl.textContent = "❌ Error spawning AI";
+    console.error("Failed to spawn AI:", err);
+  } finally {
+    spawnAIButton.disabled = false;
+  }
+});
+
 function updateScoreboard() {
-  const sorted = [...state.players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  const sorted = [...state.players].sort((a, b) => b.score - a.score);
 
   scoreboardEl.innerHTML = "";
   for (const player of sorted) {
@@ -143,15 +228,21 @@ function drawArena() {
     ctx.arc(player.x, player.y, state.world.playerRadius, 0, Math.PI * 2);
     ctx.fill();
 
+    // Draw avatar emoji above player
+    ctx.font = "18px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText(player.avatar || "🎮", player.x, player.y - 28);
+
     const isYou = player.id === state.yourPlayerId;
     ctx.fillStyle = "#1b263b";
     ctx.font = isYou ? "bold 13px Segoe UI" : "12px Segoe UI";
     ctx.textAlign = "center";
-    ctx.fillText(player.name + (isYou ? " (you)" : ""), player.x, player.y - 22);
+    ctx.fillText(player.name + (isYou ? " (you)" : ""), player.x, player.y - 10);
   }
 
   window.requestAnimationFrame(drawArena);
 }
 
+initAvatarPicker();
 updateScoreboard();
 drawArena();

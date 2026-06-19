@@ -3,8 +3,10 @@ const crypto = require("crypto");
 const express = require("express");
 const http = require("http");
 const { WebSocketServer } = require("ws");
+const AIPlayer = require("./server-ai");
 
 const app = express();
+app.use(express.json());
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server });
 
@@ -18,9 +20,50 @@ const TICK_RATE_MS = 50;
 
 const socketsById = new Map();
 const players = new Map();
+const aiPlayers = new Map();
+const aiControllers = new Map();
 let food = spawnFood();
+let aiPlayerCount = 0;
+const MAX_AI_PLAYERS = 3;
 
 app.use(express.static(path.join(__dirname, "public")));
+
+// API route: Spawn new AI player
+app.post("/api/spawn-ai", (req, res) => {
+  if (aiPlayerCount >= MAX_AI_PLAYERS) {
+    return res.status(400).json({ error: `Maximum ${MAX_AI_PLAYERS} AI players reached` });
+  }
+
+  const id = crypto.randomUUID();
+  const defaultAvatars = ["🎮", "🐱", "🦁", "🐸", "🦋", "🚀"];
+  const player = {
+    id,
+    name: `AI Bot ${aiPlayerCount + 1}`,
+    color: randomColor(),
+    x: randomInRange(PLAYER_RADIUS, WORLD_WIDTH - PLAYER_RADIUS),
+    y: randomInRange(PLAYER_RADIUS, WORLD_HEIGHT - PLAYER_RADIUS),
+    score: 0,
+    avatar: defaultAvatars[Math.floor(Math.random() * defaultAvatars.length)],
+    input: { up: false, down: false, left: false, right: false },
+    isAI: true
+  };
+
+  const aiController = new AIPlayer({
+    WORLD_WIDTH,
+    WORLD_HEIGHT,
+    PLAYER_SPEED,
+    PLAYER_RADIUS,
+    FOOD_RADIUS
+  });
+
+  players.set(id, player);
+  aiPlayers.set(id, true);
+  aiControllers.set(id, aiController);
+  aiPlayerCount++;
+
+  broadcast({ type: "player-joined", player: { ...player, input: undefined } });
+  res.json({ message: "AI player spawned", playerId: id, name: player.name });
+});
 
 function randomInRange(min, max) {
   return Math.random() * (max - min) + min;
@@ -58,7 +101,8 @@ function serializePlayers() {
     color: player.color,
     x: player.x,
     y: player.y,
-    score: player.score
+    score: player.score,
+    avatar: player.avatar
   }));
 }
 
@@ -80,6 +124,13 @@ function send(socket, payload) {
 function removePlayer(playerId) {
   players.delete(playerId);
   socketsById.delete(playerId);
+  
+  if (aiPlayers.has(playerId)) {
+    aiPlayers.delete(playerId);
+    aiControllers.delete(playerId);
+    aiPlayerCount--;
+  }
+  
   broadcast({ type: "player-left", playerId });
 }
 
@@ -88,6 +139,16 @@ function updatePlayerInput(player, input) {
   player.input.down = Boolean(input.down);
   player.input.left = Boolean(input.left);
   player.input.right = Boolean(input.right);
+}
+
+function updateAIInput() {
+  for (const [playerId, aiController] of aiControllers.entries()) {
+    const player = players.get(playerId);
+    if (!player) continue;
+
+    const input = aiController.calculateInput(player, food, Array.from(players.values()));
+    updatePlayerInput(player, input);
+  }
 }
 
 function updatePhysics(dtSeconds) {
@@ -128,6 +189,7 @@ setInterval(() => {
   const dtSeconds = (now - lastTick) / 1000;
   lastTick = now;
 
+  updateAIInput();
   updatePhysics(dtSeconds);
   broadcast({
     type: "state",
@@ -138,6 +200,7 @@ setInterval(() => {
 
 wss.on("connection", (socket) => {
   const id = crypto.randomUUID();
+  const defaultAvatars = ["🎮", "🐱", "🦁", "🐸", "🦋", "🚀"];
   const player = {
     id,
     name: `Player ${id.slice(0, 4)}`,
@@ -145,6 +208,7 @@ wss.on("connection", (socket) => {
     x: randomInRange(PLAYER_RADIUS, WORLD_WIDTH - PLAYER_RADIUS),
     y: randomInRange(PLAYER_RADIUS, WORLD_HEIGHT - PLAYER_RADIUS),
     score: 0,
+    avatar: defaultAvatars[Math.floor(Math.random() * defaultAvatars.length)],
     input: {
       up: false,
       down: false,
@@ -181,6 +245,14 @@ wss.on("connection", (socket) => {
       const trimmed = message.name.trim().slice(0, 20);
       if (trimmed.length > 0) {
         currentPlayer.name = trimmed;
+      }
+    }
+
+    if (message.type === "set-avatar" && typeof message.avatar === "string") {
+      const trimmed = message.avatar.trim().slice(0, 2);
+      if (trimmed.length > 0) {
+        currentPlayer.avatar = trimmed;
+        broadcast({ type: "player-updated", player: { id: currentPlayer.id, avatar: currentPlayer.avatar } });
       }
     }
 

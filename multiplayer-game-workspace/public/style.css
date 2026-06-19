@@ -113,6 +113,29 @@ button:hover {
   background: #ffefb8;
 }
 
+.aiButton {
+  width: 100%;
+  margin: 12px 0 4px 0;
+  background: #e8f4f8;
+  border: 1px solid #0da3a0;
+}
+
+.aiButton:hover {
+  background: #c8e8ec;
+}
+
+.aiButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.aiStatus {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-bottom: 12px;
+  min-height: 20px;
+}
+
 .status {
   margin-top: 12px;
   font-size: 0.9rem;

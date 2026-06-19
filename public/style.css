@@ -61,6 +61,33 @@ label {
 .nameRow {
   display: flex;
   gap: 8px;
+  margin-bottom: 12px;
+}
+
+.avatarRow {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.avatarBtn {
+  font-size: 1.5rem;
+  padding: 6px 8px;
+  border: 2px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: all 0.2s;
+}
+
+.avatarBtn:hover {
+  border-color: var(--border);
+}
+
+.avatarBtn.active {
+  border-color: #FF9F1C;
+  background: #FFE5B4;
 }
 
 input,
@@ -85,6 +112,29 @@ button {
 
 button:hover {
   background: #ffefb8;
+}
+
+.aiButton {
+  width: 100%;
+  margin: 12px 0 4px 0;
+  background: #e8f4f8;
+  border: 1px solid #0da3a0;
+}
+
+.aiButton:hover {
+  background: #c8e8ec;
+}
+
+.aiButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.aiStatus {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-bottom: 12px;
+  min-height: 20px;
 }
 
 .status {
